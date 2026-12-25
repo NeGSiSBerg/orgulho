@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<title>Orgulho Laranja e Azul, conceito</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Extra+Condensed:wght@600;800;900&display=swap">
+<style id="gate-css">
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:grid;place-items:center;padding:24px;background:linear-gradient(148deg,#f26a1b 50%,#29107a 50.1%) fixed;color:#fbf1dd;font:600 23px/1.25 "Saira Extra Condensed","Arial Narrow",sans-serif}
+form{width:min(100%,360px);display:grid;gap:14px}
+h1{margin:0;font-weight:900;font-size:64px;line-height:.92}
+h1+p{margin:0 0 14px}
+label{font-weight:800}
+input,button{width:100%;min-height:56px;border:0;border-radius:14px;padding:0 18px;font:800 26px/1 "Saira Extra Condensed","Arial Narrow",sans-serif}
+input{background:#fbf1dd;color:#170848}
+button{background:#170848;color:#fbf1dd;cursor:pointer}
+button:disabled{cursor:progress}
+input:focus-visible,button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+#msg{margin:0;min-height:1.3em}
+.no{animation:no .32s}
+@keyframes no{25%{translate:-9px}50%{translate:8px}75%{translate:-5px}}
+@media(prefers-reduced-motion:reduce){.no{animation:none}}
+</style>
+</head>
+<body>
+<form id="gate" autocomplete="on">
+<h1>Orgulho<br>Laranja<br>e Azul</h1>
+<p>Conceito</p>
+<label for="pw">Palavra-passe</label>
+<input id="pw" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+<button id="go">Entrar</button>
+<p id="msg" role="status" aria-live="polite"></p>
+</form>
+<script>
+(() => {
+  const $ = i => document.getElementById(i), data = fetch('data.bin').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }); data.catch(() => {});
+  const norm = s => s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  async function open(pw) { // data.bin: 16 bytes salt, 12 bytes iv, AES-256-GCM payload
+    const b = new Uint8Array(await data), base = await crypto.subtle.importKey('raw', new TextEncoder().encode(norm(pw)), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b.slice(0, 16), iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, key, b.slice(28));
+  }
+  function start(buf) {
+    const n = new DataView(buf).getUint32(0), list = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), files = {}, map = { ...list.imports }; let html = '', o = 4 + n;
+    for (const [name, type, len] of list.files) { const part = buf.slice(o, o + len); o += len; if (name === 'index.html') { html = new TextDecoder().decode(part); continue; } files[name] = URL.createObjectURL(new Blob([part], { type })); if (name.startsWith('js/')) map['app/' + name.slice(3)] = files[name]; }
+    window.__files = files; const doc = new DOMParser().parseFromString(html, 'text/html'); $('gate-css').remove();
+    for (const e of doc.querySelectorAll('style')) document.head.append(document.importNode(e, true));
+    doc.querySelectorAll('script').forEach(e => e.remove()); document.body.innerHTML = doc.body.innerHTML;
+    const im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify({ imports: map }); document.head.append(im);
+    const m = document.createElement('script'); m.type = 'module'; m.textContent = "import 'app/main.js'"; document.body.append(m);
+  }
+  async function go(pw, quiet) {
+    $('go').disabled = true; $('msg').textContent = quiet ? '' : 'A abrir';
+    try { await data; } catch { $('go').disabled = false; $('msg').textContent = 'Não foi possível carregar. Atualiza a página.'; return; }
+    let buf; try { buf = await open(pw); } catch { $('go').disabled = false; try { sessionStorage.removeItem('oa'); } catch {} if (!quiet) { $('msg').textContent = 'Palavra-passe errada. Tenta outra vez.'; $('gate').classList.remove('no'); void $('gate').offsetWidth; $('gate').classList.add('no'); $('pw').select(); } return; }
+    try { sessionStorage.setItem('oa', pw); } catch {} start(buf);
+  }
+  $('gate').addEventListener('submit', e => { e.preventDefault(); go($('pw').value); });
+  let s; try { s = sessionStorage.getItem('oa'); } catch {} if (s) go(s, true);
+})();
+</script>
+</body>
+</html>
